@@ -386,7 +386,7 @@ export default function EvaluationTracking({ onNavigate, onBack }) {
   };
 
   return (
-    <div style={{ display: "flex", height: "100vh", overflow: "hidden" }}>
+    <div style={{ display: "flex", height: "100%", minHeight: 0, overflow: "hidden" }}>
 
       {/* ── Sidebar ── */}
       <Sidebar onNavigate={onNavigate} activePage="tracking" onBack={onBack} />

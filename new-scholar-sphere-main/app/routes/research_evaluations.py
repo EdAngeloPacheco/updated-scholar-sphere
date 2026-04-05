@@ -58,6 +58,7 @@ def create_research_evaluation(
     turnitin_report: UploadFile | None = File(default=None),
     grammarly_report: UploadFile | None = File(default=None),
     journal_conference_info: UploadFile | None = File(default=None),
+    certificate_of_presentation: UploadFile | None = File(default=None),
     call_for_paper: UploadFile | None = File(default=None),
 ):
     payload = {
@@ -79,6 +80,7 @@ def create_research_evaluation(
         "turnitin_report": turnitin_report,
         "grammarly_report": grammarly_report,
         "journal_conference_info": journal_conference_info,
+        "certificate_of_presentation": certificate_of_presentation,
         "call_for_paper": call_for_paper,
     }
     return service.create_research_evaluation_from_form(db, payload, files)
@@ -141,6 +143,7 @@ def update_research_evaluation(
     turnitin_report: UploadFile | None = File(default=None),
     grammarly_report: UploadFile | None = File(default=None),
     journal_conference_info: UploadFile | None = File(default=None),
+    certificate_of_presentation: UploadFile | None = File(default=None),
     call_for_paper: UploadFile | None = File(default=None),
 ):
     payload = {
@@ -163,6 +166,7 @@ def update_research_evaluation(
         "turnitin_report": turnitin_report,
         "grammarly_report": grammarly_report,
         "journal_conference_info": journal_conference_info,
+        "certificate_of_presentation": certificate_of_presentation,
         "call_for_paper": call_for_paper,
     }
     return service.update_research_evaluation_from_form(db, evaluation_id, payload, files)

@@ -11,6 +11,7 @@ from app.routes import (
     lookups,
     presentations,
     research,
+    research_repository,
     research_evaluations,
     research_outputs,
     users,
@@ -45,6 +46,7 @@ app.include_router(auth.router)
 app.include_router(authors.router)
 app.include_router(users.router)
 app.include_router(research.router)
+app.include_router(research_repository.router)
 app.include_router(research_evaluations.router)
 app.include_router(research_outputs.router)
 app.include_router(lookups.router)

@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
-import SidebarNav from "../components/layout/SidebarNav";
 
 const API = "http://localhost:8000";
 const PAPER_API = `${API}/research/papers`;
+const REPOSITORY_API = `${API}/research-database`;
 
 const SCHOOL_YEARS   = ["2021-2022","2022-2023","2023-2024","2024-2025","2025-2026"];
 const SEMESTERS      = ["1st Semester","2nd Semester","Summer"];
@@ -109,6 +109,28 @@ const btnSec   = { background:"#fff", color:"#5a5a5a", border:"1.5px solid #e0e0
   padding:"8px 18px", fontFamily:"'Barlow',sans-serif", fontSize:12, cursor:"pointer", borderRadius:2 };
 const td       = { padding:"11px 14px", verticalAlign:"middle" };
 const actBtn   = { border:"none", padding:"5px 8px", borderRadius:3, cursor:"pointer", fontSize:13, lineHeight:1 };
+const searchWrap = {
+  width: 420,
+  maxWidth: "100%",
+  height: 42,
+  borderRadius: 3,
+  background: "#fff",
+  border: "1.5px solid #e0e0e0",
+  display: "flex",
+  alignItems: "center",
+  padding: "0 11px",
+  boxSizing: "border-box",
+};
+const searchInput = {
+  flex: 1,
+  border: "none",
+  outline: "none",
+  background: "transparent",
+  color: "#0d0d0d",
+  fontFamily: "'Barlow',sans-serif",
+  fontSize: 13,
+  lineHeight: 1,
+};
 
 const normalizePaper = (row) => ({
   ...row,
@@ -325,7 +347,7 @@ function DeleteModal({ r, onClose, onDeleted }) {
   const [loading, setLoading] = useState(false);
   const del = async () => {
     setLoading(true);
-    await fetch(`${PAPER_API}/${r.paper_id}`, { method:"DELETE" });
+    await fetch(`${REPOSITORY_API}/${r.paper_id}`, { method:"DELETE" });
     onDeleted(r.paper_id);
   };
   return (
@@ -356,20 +378,77 @@ function DeleteModal({ r, onClose, onDeleted }) {
 }
 
 // ── Sidebar ───────────────────────────────────────────────────────────────────
-
-const REPOSITORY_SIDEBAR_ITEMS = [
-  { page: "db-dashboard", icon: "📋", label: "Research Records" },
-  { page: "db-form", icon: "📄", label: "Submit Research" },
-];
-
 function Sidebar({ onNavigate, activePage, onBack }) {
+  const [showRepoMenu, setShowRepoMenu] = useState(true);
+  const navItem = (page, icon, label) => {
+    const isActive = activePage === page;
+    return (
+      <button
+        key={page}
+        onClick={() => onNavigate(page)}
+        style={{
+          display:"flex", alignItems:"center", gap:8,
+          padding:"9px 14px", fontFamily:"'Barlow',sans-serif",
+          fontSize:12, fontWeight: isActive ? 600 : 500,
+          color: isActive ? "#b8860b" : "#3a3a3a",
+          cursor:"pointer", width:"100%", textAlign:"left",
+          background: isActive ? "#fffbea" : "none",
+          border:"none",
+          borderLeft: isActive ? "3px solid #F5C400" : "3px solid transparent",
+          transition:"background 0.12s, color 0.12s",
+          boxSizing:"border-box",
+          whiteSpace:"nowrap",
+        }}
+        onMouseEnter={e => { if (!isActive) e.currentTarget.style.background = "#f5f5f5"; }}
+        onMouseLeave={e => { if (!isActive) e.currentTarget.style.background = "none"; }}
+      >
+        <span style={{ fontSize:14, opacity: isActive ? 1 : 0.55, flexShrink:0 }}>{icon}</span>
+        {label}
+        {isActive && (
+          <span style={{ width:6, height:6, background:"#F5C400",
+            borderRadius:"50%", marginLeft:"auto", flexShrink:0 }} />
+        )}
+      </button>
+    );
+  };
+
+  const sectionToggle = (text, open, onToggle) => (
+    <button
+      onClick={onToggle}
+      style={{
+        width:"100%", textAlign:"left", border:"none", background:"transparent", cursor:"pointer",
+        fontFamily:"'Barlow Condensed',sans-serif", fontSize:8, fontWeight:700,
+        letterSpacing:"2.5px", textTransform:"uppercase", color:"#b0b0b0",
+        padding:"10px 18px 4px", display:"flex", justifyContent:"space-between", alignItems:"center",
+      }}
+    >
+      <span>{text}</span>
+      <span style={{ fontSize:10 }}>{open ? "▾" : "▸"}</span>
+    </button>
+  );
+
   return (
-    <SidebarNav
-      sectionTitle="Research Repository"
-      items={REPOSITORY_SIDEBAR_ITEMS}
-      activePage={activePage}
-      onNavigate={onNavigate}
-    />
+    <aside style={{
+      width:190, flexShrink:0, background:"#ffffff",
+      borderRight:"2px solid #0d0d0d",
+      display:"flex", flexDirection:"column",
+      position:"sticky", top:0, height:"100%", overflowY:"auto",
+    }}>
+      {/* Nav */}
+      <nav style={{ flex:1, padding:"12px 0" }}>
+        <div style={{ marginBottom:4 }}>
+          {sectionToggle("Research Repository", showRepoMenu, () => setShowRepoMenu(v => !v))}
+          {showRepoMenu && navItem("db-dashboard", "📋", "Research Records")}
+          {showRepoMenu && navItem("db-form",      "📄", "Submit Research")}
+        </div>
+      </nav>
+
+      {/* Footer */}
+      <div style={{ padding:"12px 18px", borderTop:"1px solid #e8e8e8",
+        fontSize:10, color:"#c0c0c0", fontFamily:"'Barlow',sans-serif" }}>
+        Scholar Sphere v1.0
+      </div>
+    </aside>
   );
 }
 
@@ -378,7 +457,6 @@ export default function Dashboard({ onNavigate, onBack }) {
   const [records, setRecords]   = useState([]);
   const [loading, setLoading]   = useState(true);
   const [search, setSearch]     = useState("");
-  const [filterType, setFilter] = useState("");
   const [viewing, setViewing]   = useState(null);
   const [editing, setEditing]   = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -386,13 +464,22 @@ export default function Dashboard({ onNavigate, onBack }) {
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const res = await fetch(PAPER_API);
-      if (!res.ok) {
-        setRecords([]);
+      let payload = null;
+      let ok = false;
+
+      const repoRes = await fetch(REPOSITORY_API);
+      if (repoRes.ok) {
+        payload = await repoRes.json();
+        ok = true;
       } else {
-        const payload = await res.json();
-        setRecords(normalizePaperList(payload));
+        const legacyRes = await fetch(PAPER_API);
+        if (legacyRes.ok) {
+          payload = await legacyRes.json();
+          ok = true;
+        }
       }
+
+      setRecords(ok ? normalizePaperList(payload) : []);
     } catch (_) { setRecords([]); }
     setLoading(false);
   };
@@ -400,17 +487,21 @@ export default function Dashboard({ onNavigate, onBack }) {
   useEffect(() => { fetchAll(); }, []);
 
   const filtered = records.filter(r => {
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
+    const outputType = normalizeOutputType(r.research_output_type_id || "").toLowerCase();
+    const yearSemester = `${r.school_year_id || ""} ${r.semester_id || ""}`.toLowerCase();
     const ms = !q ||
       (r.research_title || "").toLowerCase().includes(q) ||
       (r.authors_id || "").toLowerCase().includes(q) ||
-      (r.college_id || "").toLowerCase().includes(q);
-    const mt = !filterType || normalizeOutputType(r.research_output_type_id) === filterType;
-    return ms && mt;
+      (r.college_id || "").toLowerCase().includes(q) ||
+      (r.program_department_id || "").toLowerCase().includes(q) ||
+      outputType.includes(q) ||
+      yearSemester.includes(q);
+    return ms;
   });
 
   return (
-    <div style={{ display:"flex", height:"100vh", overflow:"hidden" }}>
+    <div style={{ display:"flex", height:"100%", minHeight:0, overflow:"hidden" }}>
 
       {/* Sidebar */}
       <Sidebar onNavigate={onNavigate} activePage="db-dashboard" onBack={onBack} />
@@ -460,20 +551,17 @@ export default function Dashboard({ onNavigate, onBack }) {
 
       {/* Filters */}
       <div style={{ padding:"16px 40px", display:"flex", gap:12, alignItems:"center" }}>
-        <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="Search by title, authors, or college…"
-          style={{ ...iStyle, maxWidth:360, background:"#fff" }} />
-        <div style={{ position:"relative" }}>
-          <select value={filterType} onChange={e => setFilter(e.target.value)}
-            style={{ ...iStyle, width:210, background:"#fff" }}>
-            <option value="">All Output Types</option>
-            {OUTPUT_TYPES.map(t => <option key={t}>{t}</option>)}
-          </select>
-          <span style={{ position:"absolute", right:9, top:"50%",
-            transform:"translateY(-50%)", pointerEvents:"none", color:"#9e9e9e" }}>▾</span>
+        <div style={searchWrap}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style={{ marginRight:10, flexShrink:0 }}>
+            <circle cx="11" cy="11" r="7" stroke="#9e9e9e" strokeWidth="2" />
+            <path d="M20 20L16.65 16.65" stroke="#9e9e9e" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+          <input type="text" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search Repository Records"
+            style={searchInput} />
         </div>
-        {(search || filterType) && (
-          <button onClick={() => { setSearch(""); setFilter(""); }}
+        {search && (
+          <button onClick={() => { setSearch(""); }}
             style={{ ...btnSec, fontSize:12 }}>Clear</button>
         )}
       </div>

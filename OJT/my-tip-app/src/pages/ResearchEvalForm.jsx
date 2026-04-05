@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getDropdowns } from "../api/lookups";
 import { getAuthors } from "../api/authors";
-import SidebarNav from "../components/layout/SidebarNav";
+import { getDropdowns } from "../api/lookups";
 import AuthorTagInput from "../components/form/AuthorTagInput";
-import { F, Input, inputStyle, Lbl, Row, Section, Sel } from "../components/form/EvaluationFormUI";
+import SidebarNav from "../components/layout/SidebarNav";
 
 const API = "http://localhost:8000";
 
@@ -22,7 +21,8 @@ const REQUIRED_TEXT = [
 
 const FILE_FIELDS = [
   "authorship_form","evaluation_form","full_paper",
-  "turnitin_report","grammarly_report","journal_conference_info","call_for_paper",
+  "turnitin_report","grammarly_report","journal_conference_info",
+  "certificate_of_presentation","call_for_paper",
 ];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -38,6 +38,67 @@ function isWeekend(dateStr) {
   const day = new Date(y, m - 1, d).getDay();
   return day === 0 || day === 6;
 }
+
+// ── Shared UI ─────────────────────────────────────────────────────────────────
+
+const iStyle = {
+  width:"100%", background:"#fff", border:"1.5px solid #e0e0e0", borderRadius:4,
+  padding:"10px 13px", fontFamily:"'Barlow',sans-serif", fontSize:14, color:"#0d0d0d",
+  outline:"none", appearance:"none", transition:"border-color .15s", boxSizing:"border-box",
+};
+
+const Input = (p) => <input style={iStyle} {...p} />;
+
+const Lbl = ({ t, req }) => (
+  <label style={{ display:"block", fontSize:10, fontWeight:700, letterSpacing:"2px",
+    textTransform:"uppercase", color:"#5a5a5a", marginBottom:6 }}>
+    {t}{req && <span style={{ color:"#d4a900" }}> *</span>}
+  </label>
+);
+
+const Sel = ({ val, onChange, opts, placeholder, disabled }) => (
+  <div style={{ position:"relative" }}>
+    <select value={val} onChange={onChange} disabled={disabled} style={{
+      ...iStyle, paddingRight:32,
+      background: disabled ? "#f5f5f5" : "#fff",
+      color: disabled ? "#9e9e9e" : "#0d0d0d",
+      cursor: disabled ? "not-allowed" : "pointer",
+    }}>
+      <option value="">{placeholder}</option>
+      {opts.map(o => {
+        const value = typeof o === "object" ? String(o.id) : String(o);
+        const label = typeof o === "object" ? (o.name ?? o.label ?? String(o.id)) : o;
+        return <option key={value} value={value}>{label}</option>;
+      })}
+    </select>
+    <span style={{ position:"absolute", right:12, top:"50%", transform:"translateY(-50%)",
+      pointerEvents:"none", color:"#9e9e9e" }}>▾</span>
+  </div>
+);
+
+const F = ({ label, req, children }) => (
+  <div style={{ marginBottom:16 }}><Lbl t={label} req={req} />{children}</div>
+);
+
+const Row = ({ children, cols=2 }) => (
+  <div style={{ display:"grid", gridTemplateColumns:`repeat(${cols},1fr)`, gap:16 }}>
+    {children}
+  </div>
+);
+
+// ── Section wrapper ───────────────────────────────────────────────────────────
+
+const Section = ({ title, children }) => (
+  <div style={{ background:"#fff", borderRadius:6, border:"1px solid #e8e8e8",
+    marginBottom:16, overflow:"hidden" }}>
+    <div style={{ background:"#0d0d0d", padding:"10px 20px",
+      fontFamily:"'Barlow Condensed',sans-serif", fontSize:11, fontWeight:700,
+      letterSpacing:"3px", textTransform:"uppercase", color:"#F5C400" }}>
+      {title}
+    </div>
+    <div style={{ padding:"20px 20px 4px" }}>{children}</div>
+  </div>
+);
 
 // ── Sidebar ───────────────────────────────────────────────────────────────────
 
@@ -56,6 +117,12 @@ function Sidebar({ onNavigate, activePage, onBack }) {
       onNavigate={onNavigate}
     />
   );
+}
+
+// ── Author Tag Input ──────────────────────────────────────────────────────────
+
+function AuthorInput({ value, onChange, suggestions }) {
+  return <AuthorTagInput value={value} onChange={onChange} suggestions={suggestions} />;
 }
 
 // ── File Upload Field ─────────────────────────────────────────────────────────
@@ -166,7 +233,7 @@ export default function ResearchEvaluation({ onNavigate, onBack }) {
   const [files, setFiles] = useState({
     authorship_form:null, evaluation_form:null, full_paper:null,
     turnitin_report:null, grammarly_report:null, journal_conference_info:null,
-    call_for_paper:null,
+    certificate_of_presentation:null, call_for_paper:null,
   });
   const [status, setStatus]   = useState({ type:"", msg:"" });
   const [loading, setLoading] = useState(false);
@@ -307,7 +374,7 @@ export default function ResearchEvaluation({ onNavigate, onBack }) {
         appointment_date:"", appointment_time:"" });
       setFiles({ authorship_form:null, evaluation_form:null, full_paper:null,
         turnitin_report:null, grammarly_report:null, journal_conference_info:null,
-        call_for_paper:null });
+        certificate_of_presentation:null, call_for_paper:null });
       setTimeout(() => onNavigate("eval-dashboard"), 1200);
     } catch (e) {
       setStatus({ type:"error", msg: e.message || "Submission failed." });
@@ -387,7 +454,7 @@ export default function ResearchEvaluation({ onNavigate, onBack }) {
             {/* Section 2: Author & Unit */}
             <Section title="Author(s) & Academic Unit">
               <F label="Author(s)" req>
-                <AuthorTagInput
+                <AuthorInput
                   value={form.author_id}
                   onChange={v => set("author_id", v)}
                   suggestions={authorsList.map((item) => item.author_name)}
@@ -442,7 +509,7 @@ export default function ResearchEvaluation({ onNavigate, onBack }) {
                     <input ref={dateInputRef} type="date"
                       value={form.appointment_date} min={todayStr()}
                       onChange={e => set("appointment_date", e.target.value)}
-                      style={{ ...inputStyle, borderColor: weekendError ? "#e53935" : "#e0e0e0", paddingRight:36 }} />
+                      style={{ ...iStyle, borderColor: weekendError ? "#e53935" : "#e0e0e0", paddingRight:36 }} />
                     <span onClick={() => dateInputRef.current?.showPicker()}
                       style={{ position:"absolute", right:12, top:"50%",
                       transform:"translateY(-50%)", cursor:"pointer", fontSize:16 }}>📅</span>
@@ -459,7 +526,7 @@ export default function ResearchEvaluation({ onNavigate, onBack }) {
                     <input ref={timeInputRef} type="time"
                       value={form.appointment_time}
                       onChange={e => set("appointment_time", e.target.value)}
-                      style={{ ...inputStyle, paddingRight:36 }} />
+                      style={{ ...iStyle, paddingRight:36 }} />
                     <span onClick={() => timeInputRef.current?.showPicker()}
                       style={{ position:"absolute", right:12, top:"50%",
                       transform:"translateY(-50%)", cursor:"pointer", fontSize:16 }}>🕒</span>
@@ -495,9 +562,10 @@ export default function ResearchEvaluation({ onNavigate, onBack }) {
                   file={files.journal_conference_info} onFileChange={setFile} />
               </Row>
               <Row>
+                <FileUploadField label="Certificate of Presentation" fieldKey="certificate_of_presentation"
+                  file={files.certificate_of_presentation} onFileChange={setFile} />
                 <FileUploadField label="Call For Paper" fieldKey="call_for_paper"
                   file={files.call_for_paper} onFileChange={setFile} />
-                <div />
               </Row>
             </Section>
 

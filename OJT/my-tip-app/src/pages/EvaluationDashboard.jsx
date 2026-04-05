@@ -39,6 +39,8 @@ const FILE_FIELDS = [
   { key:"turnitin_report",         label:"Turnitin Report" },
   { key:"grammarly_report",        label:"Grammarly Report" },
   { key:"journal_conference_info", label:"Journal / Conference Info" },
+  { key:"certificate_of_presentation", label:"Certificate of Presentation" },
+  { key:"call_for_paper",          label:"Call For Paper" },
 ];
 
 const ACCEPTED = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png";
@@ -93,6 +95,28 @@ const btnSec   = { background:"#fff", color:"#5a5a5a", border:"1.5px solid #e0e0
   padding:"8px 18px", fontFamily:"'Barlow',sans-serif", fontSize:12, cursor:"pointer", borderRadius:2 };
 const td       = { padding:"11px 14px", verticalAlign:"middle" };
 const actBtn   = { border:"none", padding:"5px 8px", borderRadius:3, cursor:"pointer", fontSize:13, lineHeight:1 };
+const searchWrap = {
+  width: 420,
+  maxWidth: "100%",
+  height: 42,
+  borderRadius: 3,
+  background: "#fff",
+  border: "1.5px solid #e0e0e0",
+  display: "flex",
+  alignItems: "center",
+  padding: "0 11px",
+  boxSizing: "border-box",
+};
+const searchInput = {
+  flex: 1,
+  border: "none",
+  outline: "none",
+  background: "transparent",
+  color: "#0d0d0d",
+  fontFamily: "'Barlow',sans-serif",
+  fontSize: 13,
+  lineHeight: 1,
+};
 
 const getRecordId = (row, fallback = 0) => row?.re_id ?? row?.evaluation_id ?? row?.id ?? fallback;
 
@@ -173,7 +197,7 @@ function MiniFileUpload({ label, fieldKey, currentName, newFile, onChange }) {
 }
 
 // ── View Modal ────────────────────────────────────────────────────────────────
-function ViewModal({ r, onClose }) {
+function ViewModal({ r, onClose, schoolYearLabel, semesterLabel, campusLabel, collegeLabel, departmentLabel }) {
   const VF = ({ label, value }) => value ? (
     <div style={{ marginBottom:12 }}>
       <div style={{ fontSize:9, fontWeight:700, letterSpacing:"2px",
@@ -192,11 +216,11 @@ function ViewModal({ r, onClose }) {
         <div style={{ padding:"20px 24px", overflowY:"auto", flex:1 }}>
           <SLbl t="Research Information" />
           <VF label="Title of Research" value={r.title_of_research} />
-          <Row><VF label="School Year" value={r.school_year_id} /><VF label="Semester" value={r.semester_id} /></Row>
+          <Row><VF label="School Year" value={schoolYearLabel(r)} /><VF label="Semester" value={semesterLabel(r)} /></Row>
           <SLbl t="Author(s) & Academic Unit" />
           <VF label="Author(s)" value={r.author_id} />
-          <VF label="Campus" value={r.campus_id} />
-          <Row><VF label="College" value={r.college_id} /><VF label="Department" value={r.department_id} /></Row>
+          <VF label="Campus" value={campusLabel(r)} />
+          <Row><VF label="College" value={collegeLabel(r)} /><VF label="Department" value={departmentLabel(r)} /></Row>
           <SLbl t="Uploaded Documents" />
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
             {FILE_FIELDS.map(({ key, label }) => (
@@ -226,6 +250,7 @@ function EditModal({ r, onClose, onSaved }) {
   const [newFiles, setNewFiles] = useState({
     authorship_form:null, evaluation_form:null, full_paper:null,
     turnitin_report:null, grammarly_report:null, journal_conference_info:null,
+    certificate_of_presentation:null, call_for_paper:null,
   });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -309,6 +334,12 @@ function EditModal({ r, onClose, onSaved }) {
                 currentName={r[`${key}_name`]} newFile={newFiles[key]} onChange={setNF} />
             ))}
           </Row>
+          <Row>
+            {FILE_FIELDS.slice(6,8).map(({ key, label }) => (
+              <MiniFileUpload key={key} label={label} fieldKey={key}
+                currentName={r[`${key}_name`]} newFile={newFiles[key]} onChange={setNF} />
+            ))}
+          </Row>
 
           {err && <div style={{ color:"#e53935", fontSize:12, marginTop:4 }}>{err}</div>}
         </div>
@@ -383,7 +414,6 @@ export default function EvaluationDashboard({ onNavigate, onBack }) {
   const [records, setRecords]   = useState([]);
   const [loading, setLoading]   = useState(true);
   const [search, setSearch]     = useState("");
-  const [filterCampus, setFC]   = useState("");
   const [lookupLabelMaps, setLookupLabelMaps] = useState({
     campuses: {},
     colleges: {},
@@ -406,6 +436,13 @@ export default function EvaluationDashboard({ onNavigate, onBack }) {
   const schoolYearLabel = (row) => labelFor(lookupLabelMaps.schoolYears, row.school_year_id);
   const semesterLabel = (row) => labelFor(lookupLabelMaps.semesters, row.semester_id);
   const campusLabel = (row) => labelFor(lookupLabelMaps.campuses, row.campus_id);
+
+  const campusBucket = (row) => {
+    const text = campusLabel(row).toLowerCase();
+    if (text.includes("qc") || text.includes("quezon")) return "TIP-QC (Quezon City)";
+    if (text.includes("manila")) return "TIP-Manila";
+    return "Others";
+  };
 
   const loadLookupLabels = async () => {
     try {
@@ -463,20 +500,23 @@ export default function EvaluationDashboard({ onNavigate, onBack }) {
   }, []);
 
   const filtered = records.filter(r => {
-    const q  = search.toLowerCase();
+    const q  = search.trim().toLowerCase();
     const resolvedCollege = collegeLabel(r).toLowerCase();
     const resolvedDepartment = departmentLabel(r).toLowerCase();
+    const resolvedCampus = campusLabel(r).toLowerCase();
+    const resolvedYearSemester = `${schoolYearLabel(r)} ${semesterLabel(r)}`.toLowerCase();
     const ms = !q ||
-                    (r.title_of_research || "").toLowerCase().includes(q) ||
+      (r.title_of_research || "").toLowerCase().includes(q) ||
       (r.author_id || "").toLowerCase().includes(q) ||
+      resolvedCampus.includes(q) ||
       resolvedCollege.includes(q) ||
-      resolvedDepartment.includes(q);
-    const mc = !filterCampus || campusLabel(r) === filterCampus;
-    return ms && mc;
+      resolvedDepartment.includes(q) ||
+      resolvedYearSemester.includes(q);
+    return ms;
   });
 
   return (
-    <div style={{ display:"flex", height:"100vh", overflow:"hidden" }}>
+    <div style={{ display:"flex", height:"100%", minHeight:0, overflow:"hidden" }}>
 
       {/* Sidebar */}
       <Sidebar onNavigate={onNavigate} activePage="eval-dashboard" onBack={onBack} />
@@ -507,7 +547,7 @@ export default function EvaluationDashboard({ onNavigate, onBack }) {
       <div style={{ background:"#fff", borderBottom:"1px solid #e0e0e0",
         padding:"12px 40px", display:"flex", gap:28, alignItems:"center" }}>
         {CAMPUSES.map(c => {
-          const count = records.filter(r => r.campus_id === c).length;
+          const count = records.filter(r => campusBucket(r) === c).length;
           return (
             <div key={c} style={{ display:"flex", alignItems:"center", gap:8 }}>
               <span style={{ width:7, height:7, borderRadius:"50%",
@@ -524,20 +564,17 @@ export default function EvaluationDashboard({ onNavigate, onBack }) {
 
       {/* Filters */}
       <div style={{ padding:"16px 40px", display:"flex", gap:12, alignItems:"center" }}>
-        <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="Search by title, author, college, or department…"
-          style={{ ...iStyle, maxWidth:380, background:"#fff" }} />
-        <div style={{ position:"relative" }}>
-          <select value={filterCampus} onChange={e => setFC(e.target.value)}
-            style={{ ...iStyle, width:200, background:"#fff" }}>
-            <option value="">All Campuses</option>
-            {CAMPUSES.map(c => <option key={c}>{c}</option>)}
-          </select>
-          <span style={{ position:"absolute", right:9, top:"50%",
-            transform:"translateY(-50%)", pointerEvents:"none", color:"#9e9e9e" }}>▾</span>
+        <div style={searchWrap}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style={{ marginRight:10, flexShrink:0 }}>
+            <circle cx="11" cy="11" r="7" stroke="#9e9e9e" strokeWidth="2" />
+            <path d="M20 20L16.65 16.65" stroke="#9e9e9e" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+          <input type="text" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search Evaluation Records"
+            style={searchInput} />
         </div>
-        {(search || filterCampus) && (
-          <button onClick={() => { setSearch(""); setFC(""); }}
+        {search && (
+          <button onClick={() => { setSearch(""); }}
             style={{ ...btnSec, fontSize:12 }}>Clear</button>
         )}
       </div>
@@ -595,14 +632,27 @@ export default function EvaluationDashboard({ onNavigate, onBack }) {
                       </div>
                     </td>
                     <td style={td}>
+                      {(() => {
+                        const currentCampus = campusLabel(r);
+                        const isQc = currentCampus.toLowerCase().includes("qc") || currentCampus.toLowerCase().includes("quezon");
+                        const isManila = currentCampus.toLowerCase().includes("manila");
+                        const badgeLabel = isQc ? "TIP-QC" : isManila ? "TIP-Manila" : currentCampus;
+                        const badgeStyle = isQc
+                          ? { background:"#fff8e1", color:"#f9a825" }
+                          : isManila
+                            ? { background:"#e3f2fd", color:"#1565c0" }
+                            : { background:"#f5f5f5", color:"#616161" };
+                        return (
                       <span style={{
-                        background: campusLabel(r).includes("QC") ? "#fff8e1" : "#e3f2fd",
-                        color: campusLabel(r).includes("QC") ? "#f9a825" : "#1565c0",
+                        background: badgeStyle.background,
+                        color: badgeStyle.color,
                         fontSize:10, fontWeight:700, padding:"3px 7px",
                         borderRadius:10, whiteSpace:"nowrap",
                       }}>
-                        {campusLabel(r).includes("QC") ? "TIP-QC" : "TIP-Manila"}
+                        {badgeLabel}
                       </span>
+                        );
+                      })()}
                     </td>
                     <td style={{ ...td, maxWidth:140 }}>
                       <div style={{ fontSize:11, color:"#5a5a5a", overflow:"hidden",
@@ -645,7 +695,15 @@ export default function EvaluationDashboard({ onNavigate, onBack }) {
         )}
       </div>
 
-      {viewing  && <ViewModal   r={viewing}  onClose={() => setViewing(null)} />}
+      {viewing  && <ViewModal
+        r={viewing}
+        onClose={() => setViewing(null)}
+        schoolYearLabel={schoolYearLabel}
+        semesterLabel={semesterLabel}
+        campusLabel={campusLabel}
+        collegeLabel={collegeLabel}
+        departmentLabel={departmentLabel}
+      />}
       {editing  && <EditModal   r={editing}  onClose={() => setEditing(null)}
         onSaved={u => { setRecords(rs => rs.map(r => getRecordId(r) === getRecordId(u) ? u : r)); setEditing(null); }} />}
       {deleting && <DeleteModal r={deleting} onClose={() => setDeleting(null)}

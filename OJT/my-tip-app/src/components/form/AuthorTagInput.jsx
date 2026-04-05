@@ -1,19 +1,29 @@
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 export default function AuthorTagInput({
   value,
   onChange,
   suggestions = [],
+  maxAuthors = 5,
   placeholder = "Type author name and press Enter...",
   helperText = "Press Enter or click Add for each author.",
 }) {
   const [input, setInput] = useState("");
-  const datalistId = useId();
+  const [touched, setTouched] = useState(false);
   const authors = value ? value.split(",").map((a) => a.trim()).filter(Boolean) : [];
   const normalizedSuggestions = useMemo(
     () => suggestions.map((item) => String(item || "").trim()).filter(Boolean),
     [suggestions],
   );
+
+  const filteredSuggestions = useMemo(() => {
+    const query = input.trim().toLowerCase();
+    if (!query) return [];
+    return normalizedSuggestions
+      .filter((name) => !authors.some((author) => author.toLowerCase() === name.toLowerCase()))
+      .filter((name) => name.toLowerCase().startsWith(query))
+      .slice(0, 8);
+  }, [input, normalizedSuggestions, authors]);
 
   const resolveSuggestion = (token) => {
     const found = normalizedSuggestions.find(
@@ -25,6 +35,10 @@ export default function AuthorTagInput({
   const add = () => {
     const token = input.trim();
     if (!token) return;
+    if (authors.length >= maxAuthors) {
+      setTouched(true);
+      return;
+    }
     const nextAuthor = resolveSuggestion(token);
     const exists = authors.some((name) => name.toLowerCase() === nextAuthor.toLowerCase());
     if (exists) {
@@ -34,6 +48,8 @@ export default function AuthorTagInput({
     onChange([...authors, nextAuthor].join(", "));
     setInput("");
   };
+
+  const maxReached = authors.length >= maxAuthors;
 
   const remove = (idx) => onChange(authors.filter((_, i) => i !== idx).join(", "));
 
@@ -77,12 +93,12 @@ export default function AuthorTagInput({
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 8 }}>
+      <div style={{ display: "flex", gap: 8, position: "relative" }}>
         <input
           type="text"
-          list={datalistId}
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onFocus={() => setTouched(true)}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === ",") {
               e.preventDefault();
@@ -90,6 +106,7 @@ export default function AuthorTagInput({
             }
           }}
           placeholder={placeholder}
+          disabled={maxReached}
           style={{
             width: "100%",
             background: "#fff",
@@ -106,15 +123,55 @@ export default function AuthorTagInput({
             boxSizing: "border-box",
           }}
         />
-        <datalist id={datalistId}>
-          {normalizedSuggestions.map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
+        {touched && filteredSuggestions.length > 0 && !maxReached && (
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 74,
+              top: 42,
+              zIndex: 20,
+              background: "#fff",
+              border: "1px solid #e0e0e0",
+              borderRadius: 4,
+              boxShadow: "0 8px 22px rgba(0,0,0,0.12)",
+              maxHeight: 180,
+              overflowY: "auto",
+            }}
+          >
+            {filteredSuggestions.map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => {
+                  if (authors.length >= maxAuthors) return;
+                  const exists = authors.some((author) => author.toLowerCase() === name.toLowerCase());
+                  if (exists) return;
+                  onChange([...authors, name].join(", "));
+                  setInput("");
+                }}
+                style={{
+                  width: "100%",
+                  textAlign: "left",
+                  background: "#fff",
+                  border: "none",
+                  borderBottom: "1px solid #f2f2f2",
+                  padding: "10px 12px",
+                  fontSize: 13,
+                  color: "#1f2937",
+                  cursor: "pointer",
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
         <button
           onClick={add}
+          disabled={maxReached}
           style={{
-            background: "#F5C400",
+            background: maxReached ? "#e0e0e0" : "#F5C400",
             color: "#0d0d0d",
             border: "none",
             padding: "0 18px",
@@ -123,7 +180,7 @@ export default function AuthorTagInput({
             fontWeight: 800,
             letterSpacing: "1px",
             textTransform: "uppercase",
-            cursor: "pointer",
+            cursor: maxReached ? "not-allowed" : "pointer",
             borderRadius: 4,
             whiteSpace: "nowrap",
           }}
@@ -132,7 +189,11 @@ export default function AuthorTagInput({
         </button>
       </div>
 
-      <div style={{ fontSize: 11, color: "#9e9e9e", marginTop: 5 }}>{helperText}</div>
+      <div style={{ fontSize: 11, color: maxReached ? "#b45309" : "#9e9e9e", marginTop: 5 }}>
+        {maxReached
+          ? `Maximum ${maxAuthors} authors reached.`
+          : `${helperText} (${authors.length}/${maxAuthors})`}
+      </div>
     </div>
   );
 }

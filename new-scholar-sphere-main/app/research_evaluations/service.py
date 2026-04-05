@@ -5,6 +5,7 @@ from uuid import uuid4
 from fastapi import HTTPException, UploadFile
 from psycopg2 import Error
 
+from app.authors_api.service import ensure_authors_exist
 from app.db_errors import raise_db_http_error
 from database.database import fetch_all, fetch_one
 
@@ -153,6 +154,8 @@ def _to_frontend(row: dict, file_map: dict) -> dict:
         "grammarly_report_name": file_map.get("grammarly_report", {}).get("name"),
         "journal_conference_info": file_map.get("journal_conference_info", {}).get("path"),
         "journal_conference_info_name": file_map.get("journal_conference_info", {}).get("name"),
+        "certificate_of_presentation": file_map.get("certificate_of_presentation", {}).get("path"),
+        "certificate_of_presentation_name": file_map.get("certificate_of_presentation", {}).get("name"),
         "call_for_paper": file_map.get("call_for_paper", {}).get("path"),
         "call_for_paper_name": file_map.get("call_for_paper", {}).get("name"),
         "created_at": row.get("created_at"),
@@ -162,6 +165,7 @@ def _to_frontend(row: dict, file_map: dict) -> dict:
 
 def create_research_evaluation_from_form(db, payload: dict, files: dict[str, UploadFile]):
     try:
+        ensure_authors_exist(db, payload.get("author_id"))
         verify = _verification_flags_from_files(files)
         row = fetch_one(
             db,

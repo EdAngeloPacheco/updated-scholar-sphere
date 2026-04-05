@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import backDesign from './backdesign.png';
 import tipLogo from './tipLogo.png';
 import coverLogin from './cover.png';
@@ -9,6 +9,7 @@ import ResearchEvalForm from './pages/ResearchEvalForm';
 import EvaluationTracking from './pages/EvaluationTracking';
 import DatabaseDashboard from './pages/DatabaseDashboard';
 import ResearchRepository from './pages/ResearchRepository';
+import PieChartSection from './components/piechart';
 
 const _style = document.createElement('style');
 _style.innerHTML = `
@@ -95,10 +96,14 @@ const LoginIllustration = () => (
 
 // ── Shared Sub-components ──────────────────────────────────────────
 
-const DarkHeader = () => (
+const DarkHeader = ({ onLogoClick }) => (
   <header style={S.topHeader}>
     <div style={S.headerInner}>
-      <div style={S.logoBox}>
+      <div
+        style={{ ...S.logoBox, cursor: 'pointer' }}
+        onClick={onLogoClick}
+        title="Go to home"
+      >
         <img src={tipLogo} alt="TIP Logo" style={S.logoImg} />
         <div style={S.headerTextGroup}>
           <span style={S.headerTitle}>Academic Research Unit</span>
@@ -145,12 +150,12 @@ const DashTopBar = ({ activeView, setView, handleLogout, onLogoClick }) => (
   </div>
 );
 
-const DashShell = ({ activeView, setView, handleLogout, activeMenu, setActiveMenu, menuItems = MENU_ITEMS, children }) => (
+const DashShell = ({ activeView, setView, handleLogout, activeMenu, setActiveMenu, menuItems = MENU_ITEMS, onLogoClick, children }) => (
   <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', fontFamily: F }}>
-    <DashTopBar activeView={activeView} setView={setView} handleLogout={handleLogout} />
+    <DashTopBar activeView={activeView} setView={setView} handleLogout={handleLogout} onLogoClick={onLogoClick} />
     <div style={S.dashLayout}>
       <aside style={S.sidebar}>
-        <div style={S.sideTitle}>ScholarSphere</div>
+        <div style={S.sideTitle}>Scholar Sphere</div>
         {menuItems.map(item => (
           <button key={item} className="sideBtn"
             onClick={() => setActiveMenu(item)}
@@ -181,7 +186,6 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [portalPage, setPortalPage] = useState('eval-dashboard');
 
-  const [attachments, setAttachments] = useState({});
   const [records, setRecords]         = useState({});
   const [editingId, setEditingId]     = useState(null);
   const [editName, setEditName]       = useState('');
@@ -190,10 +194,7 @@ export default function App() {
   const [newName, setNewName]         = useState('');
   const [newRowEmail, setNewRowEmail] = useState('');
 
-  const fileInputRef = useRef();
-
   const mk  = activeMenu.replace(/\s/g, '');
-  const att = attachments[mk] || [];
   const rec = records[mk]     || [];
 
   const handleLogin = async () => {
@@ -220,14 +221,6 @@ export default function App() {
     localStorage.removeItem(AUTH_STORAGE_KEY);
   };
 
-  const handleFiles = (e) => {
-    const files = Array.from(e.target.files);
-    if (!files.length) return;
-    const newAtt = files.map(f => ({ id: uid(), name: f.name, size: (f.size / 1024).toFixed(1) + ' KB', url: URL.createObjectURL(f) }));
-    setAttachments(p => ({ ...p, [mk]: [...att, ...newAtt] }));
-    e.target.value = '';
-  };
-  const removeAtt  = (id)  => setAttachments(p => ({ ...p, [mk]: att.filter(a => a.id !== id) }));
   const addRecord  = ()    => {
     if (!newName.trim()) return;
     setRecords(p => ({ ...p, [mk]: [...rec, { id: uid(), name: newName.trim(), email: newRowEmail.trim() || '—' }] }));
@@ -255,6 +248,28 @@ export default function App() {
     if (page.startsWith('db-')) setView('repository');
   };
 
+  const handleHeaderLogoClick = () => {
+    if (view === 'landing') {
+      window.location.reload();
+      return;
+    }
+    setAuthError('');
+    setView('landing');
+  };
+
+  const handlePostLoginLogoClick = () => {
+    if (view === 'repository' || view === 'evaluation' || view === 'settings' || view === 'incentives') {
+      // Send user to the main post-login home screen.
+      goTo('home');
+      return;
+    }
+    if (view === 'home') {
+      window.location.reload();
+    }
+  };
+
+  const LandingHeader = () => <DarkHeader onLogoClick={handleHeaderLogoClick} />;
+
   const portalPages = {
     'eval-dashboard': EvaluationDashboard,
     'eval-form': ResearchEvalForm,
@@ -266,12 +281,12 @@ export default function App() {
   // ── LANDING ──────────────────────────────────────────────────────
   if (view === 'landing') return (
     <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', fontFamily: F }}>
-      <DarkHeader />
+      <DarkHeader onLogoClick={handleHeaderLogoClick} />
       <div style={{ ...S.landingBg, backgroundImage: `url(${backDesign})` }}>
         <div style={S.landingFade}>
           <div style={S.rightPanel}>
             <div style={S.landingContent}>
-              <div style={S.logoBadge}>ScholarSphere</div>
+              <div style={S.logoBadge}>Scholar Sphere</div>
               <h1 style={S.heroText}>Elevating TIP's Research Landscape</h1>
               <p style={S.heroSubtext}>
                 Dive into the heart of academic exploration with the Academic Research Unit (ARU) at
@@ -289,7 +304,7 @@ export default function App() {
   // ── LOGIN ────────────────────────────────────────────────────────
   if (view === 'login') return (
     <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', fontFamily: F }}>
-      <DarkHeader />
+      <DarkHeader onLogoClick={handleHeaderLogoClick} />
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
         <div style={S.authFormPanel}>
           <div style={S.authFormInner}>
@@ -326,7 +341,7 @@ export default function App() {
     return (
       <Registration
         styles={S}
-        DarkHeader={DarkHeader}
+        DarkHeader={LandingHeader}
         Footer={Footer}
         onSwitchToLogin={() => setView('login')}
       />
@@ -337,7 +352,7 @@ export default function App() {
   if (view === 'home') return (
     <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', fontFamily: F, background: '#f5f4f0' }}>
       <div style={S.dashTopBar}>
-        <div style={S.logoBox}>
+        <div style={{ ...S.logoBox, cursor: 'pointer' }} onClick={handlePostLoginLogoClick} title="Refresh page">
           <img src={tipLogo} alt="TIP Logo" style={S.logoImg} />
           <div style={S.headerTextGroup}>
             <span style={S.headerTitle}>Academic Research Unit</span>
@@ -354,14 +369,23 @@ export default function App() {
           <button onClick={handleLogout} style={S.logoutBtn}>Log out</button>
         </div>
       </div>
-      <div style={{ flex: 1 }} />
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <PieChartSection />
+      </div>
       <Footer />
     </div>
   );
 
   // ── SETTINGS ─────────────────────────────────────────────────────
   if (view === 'settings') return (
-    <DashShell activeView={view} setView={goTo} handleLogout={handleLogout} activeMenu={activeMenu} setActiveMenu={(m) => { resetDashState(); setActiveMenu(m); }}>
+    <DashShell
+      activeView={view}
+      setView={goTo}
+      handleLogout={handleLogout}
+      activeMenu={activeMenu}
+      setActiveMenu={(m) => { resetDashState(); setActiveMenu(m); }}
+      onLogoClick={handlePostLoginLogoClick}
+    >
       <header style={S.dashHeader}>
         <h1 style={S.welcomeText}><span style={{ color: '#d4a017' }}>Settings</span></h1>
       </header>
@@ -437,7 +461,7 @@ export default function App() {
     const RepositoryPage = portalPages[portalPage] || DatabaseDashboard;
     return (
       <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', fontFamily: F }}>
-        <DashTopBar activeView={view} setView={goTo} handleLogout={handleLogout} onLogoClick={() => goTo('home')} />
+        <DashTopBar activeView={view} setView={goTo} handleLogout={handleLogout} onLogoClick={handlePostLoginLogoClick} />
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <RepositoryPage onNavigate={handlePortalNavigate} onBack={() => goTo('home')} />
         </div>
@@ -450,7 +474,7 @@ export default function App() {
     const EvaluationPage = portalPages[portalPage] || EvaluationDashboard;
     return (
       <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', fontFamily: F }}>
-        <DashTopBar activeView={view} setView={goTo} handleLogout={handleLogout} onLogoClick={() => goTo('home')} />
+        <DashTopBar activeView={view} setView={goTo} handleLogout={handleLogout} onLogoClick={handlePostLoginLogoClick} />
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
           <EvaluationPage onNavigate={handlePortalNavigate} onBack={() => goTo('home')} />
         </div>
@@ -460,7 +484,14 @@ export default function App() {
 
   // ── INCENTIVES ───────────────────────────────────────────────────
   if (view === 'incentives') return (
-    <DashShell activeView={view} setView={goTo} handleLogout={handleLogout} activeMenu={activeMenu} setActiveMenu={setActiveMenu}>
+    <DashShell
+      activeView={view}
+      setView={goTo}
+      handleLogout={handleLogout}
+      activeMenu={activeMenu}
+      setActiveMenu={setActiveMenu}
+      onLogoClick={handlePostLoginLogoClick}
+    >
       <header style={S.dashHeader}>
         <h1 style={S.welcomeText}><span style={{ color: '#d4a017' }}>Incentives</span></h1>
       </header>

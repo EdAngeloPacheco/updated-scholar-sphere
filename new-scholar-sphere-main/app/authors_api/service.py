@@ -5,21 +5,80 @@ from app.db_errors import raise_db_http_error
 from database.database import fetch_all, fetch_one
 
 
-def create_author(db, payload):
-    try:
-        row = fetch_one(
+def _parse_author_names(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    items = [part.strip() for part in str(raw).split(",")]
+    cleaned = [item for item in items if item]
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for name in cleaned:
+        key = name.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(name)
+    return deduped
+
+
+def ensure_authors_exist(db, raw_names: str | None) -> list[dict]:
+    names = _parse_author_names(raw_names)
+    ensured: list[dict] = []
+    for name in names:
+        existing = fetch_one(
+            db,
+            """
+            SELECT author_id, author_name
+            FROM authors
+            WHERE LOWER(author_name) = LOWER(%s)
+            LIMIT 1
+            """,
+            (name,),
+        )
+        if existing:
+            ensured.append(existing)
+            continue
+
+        created = fetch_one(
             db,
             """
             INSERT INTO authors (author_name)
             VALUES (%s)
             RETURNING author_id, author_name
             """,
-            (payload.author_name.strip(),),
+            (name,),
+        )
+        ensured.append(created)
+
+    return ensured
+
+
+def create_author(db, payload):
+    try:
+        normalized_name = payload.author_name.strip()
+        existing = fetch_one(
+            db,
+            """
+            SELECT author_id, author_name
+            FROM authors
+            WHERE LOWER(author_name) = LOWER(%s)
+            LIMIT 1
+            """,
+            (normalized_name,),
+        )
+        row = existing or fetch_one(
+            db,
+            """
+            INSERT INTO authors (author_name)
+            VALUES (%s)
+            RETURNING author_id, author_name
+            """,
+            (normalized_name,),
         )
         db.commit()
         return row
     except Error as exc:
-        raise_db_http_error(db, exc, conflict_detail="Author already exists")
+        raise_db_http_error(db, exc)
 
 
 def list_authors(db, search: str | None, skip: int, limit: int):

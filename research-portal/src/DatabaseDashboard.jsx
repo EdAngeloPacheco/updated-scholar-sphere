@@ -1,6 +1,35 @@
 import { useState, useEffect } from "react";
 
 const API = "http://localhost:8000";
+const PAPER_API = `${API}/research/papers`;
+const REPOSITORY_API = `${API}/research-database`;
+
+const OUTPUT_TYPE_ALIASES = {
+  "Presentation": "Local Presentation",
+  "Publication": "Local Publication",
+  "Intl Presentation": "International Presentation",
+  "Intl Publication": "International Publication",
+};
+
+const normalizeOutputType = (value) => OUTPUT_TYPE_ALIASES[value] || value;
+
+const normalizePaper = (row) => ({
+  ...row,
+  paper_id: row?.paper_id ?? row?.id,
+  research_title: row?.research_title ?? row?.title ?? "Untitled research",
+  authors_id: row?.authors_id ?? (Array.isArray(row?.author_ids) ? row.author_ids.join(", ") : ""),
+  program_department_id: row?.program_department_id ?? "",
+  college_id: row?.college_id ?? "",
+  research_output_type_id: normalizeOutputType(String(row?.research_output_type_id ?? "")),
+  school_year_id: row?.school_year_id != null ? String(row.school_year_id) : "",
+  semester_id: row?.semester_id != null ? String(row.semester_id) : "",
+});
+
+const normalizePaperList = (payload) => {
+  if (Array.isArray(payload)) return payload.map(normalizePaper);
+  if (payload && Array.isArray(payload.papers)) return payload.papers.map(normalizePaper);
+  return [];
+};
 
 const SCHOOL_YEARS   = ["2021-2022","2022-2023","2023-2024","2024-2025","2025-2026"];
 const SEMESTERS      = ["1st Semester","2nd Semester","Summer"];
@@ -46,15 +75,6 @@ const TYPE_COLORS = {
   "International Presentation": { bg:"#fce4ec", color:"#ad1457" },
   "International Publication":  { bg:"#e8f5e9", color:"#2e7d32" },
 };
-
-const OUTPUT_TYPE_ALIASES = {
-  "Presentation": "Local Presentation",
-  "Publication": "Local Publication",
-  "Intl Presentation": "International Presentation",
-  "Intl Publication": "International Publication",
-};
-
-const normalizeOutputType = (value) => OUTPUT_TYPE_ALIASES[value] || value;
 
 // ── Shared UI ─────────────────────────────────────────────────────────────────
 const iStyle = {
@@ -431,8 +451,22 @@ export default function Dashboard({ onNavigate }) {
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API}/records`);
-      setRecords(await res.json());
+      let payload = null;
+      let ok = false;
+
+      const repoRes = await fetch(REPOSITORY_API);
+      if (repoRes.ok) {
+        payload = await repoRes.json();
+        ok = true;
+      } else {
+        const legacyRes = await fetch(PAPER_API);
+        if (legacyRes.ok) {
+          payload = await legacyRes.json();
+          ok = true;
+        }
+      }
+
+      setRecords(ok ? normalizePaperList(payload) : []);
     } catch (_) { setRecords([]); }
     setLoading(false);
   };
@@ -442,9 +476,9 @@ export default function Dashboard({ onNavigate }) {
   const filtered = records.filter(r => {
     const q = search.toLowerCase();
     const ms = !q ||
-      r.research_title.toLowerCase().includes(q) ||
-      r.authors_id.toLowerCase().includes(q) ||
-      r.college_id.toLowerCase().includes(q);
+      (r.research_title || "").toLowerCase().includes(q) ||
+      (r.authors_id || "").toLowerCase().includes(q) ||
+      (r.college_id || "").toLowerCase().includes(q);
     const mt = !filterType || normalizeOutputType(r.research_output_type_id) === filterType;
     return ms && mt;
   });
