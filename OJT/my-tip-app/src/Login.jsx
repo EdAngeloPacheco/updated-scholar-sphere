@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import backDesign from './backdesign.png';
 import tipLogo from './tipLogo.png';
 import coverLogin from './cover.png';
@@ -10,6 +10,8 @@ import EvaluationTracking from './pages/EvaluationTracking';
 import DatabaseDashboard from './pages/DatabaseDashboard';
 import ResearchRepository from './pages/ResearchRepository';
 import PieChartSection from './components/piechart';
+import { getDropdowns } from './api/lookups';
+import { createSetting, deleteSetting, getSettingsMeta, listSettings, normalizeSettingRows, updateSetting } from './api/settings';
 
 const _style = document.createElement('style');
 _style.innerHTML = `
@@ -44,9 +46,6 @@ const DASH_NAV = [
   { label: 'Incentives', view: 'incentives' },
   { label: 'Settings',   view: 'settings'   },
 ];
-
-let _uid = 1;
-const uid = () => _uid++;
 
 const AUTH_STORAGE_KEY = 'authToken';
 
@@ -186,16 +185,17 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [portalPage, setPortalPage] = useState('eval-dashboard');
 
-  const [records, setRecords]         = useState({});
+  const [records, setRecords]         = useState([]);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
   const [editingId, setEditingId]     = useState(null);
   const [editName, setEditName]       = useState('');
-  const [editEmail, setEditEmail]     = useState('');
+  const [editExtra, setEditExtra]     = useState('');
   const [showAddRow, setShowAddRow]   = useState(false);
   const [newName, setNewName]         = useState('');
-  const [newRowEmail, setNewRowEmail] = useState('');
-
-  const mk  = activeMenu.replace(/\s/g, '');
-  const rec = records[mk]     || [];
+  const [newExtra, setNewExtra] = useState('');
+  const [campusOptions, setCampusOptions] = useState([]);
+  const [collegeOptions, setCollegeOptions] = useState([]);
 
   const handleLogin = async () => {
     setAuthError('');
@@ -221,19 +221,113 @@ export default function App() {
     localStorage.removeItem(AUTH_STORAGE_KEY);
   };
 
-  const addRecord  = ()    => {
-    if (!newName.trim()) return;
-    setRecords(p => ({ ...p, [mk]: [...rec, { id: uid(), name: newName.trim(), email: newRowEmail.trim() || '—' }] }));
-    setNewName(''); setNewRowEmail(''); setShowAddRow(false);
+  const loadSettings = async (menu) => {
+    setSettingsLoading(true);
+    setSettingsError('');
+    try {
+      const data = await listSettings(menu);
+      setRecords(normalizeSettingRows(menu, data));
+    } catch (err) {
+      setSettingsError(err.message || 'Failed to load records.');
+      setRecords([]);
+    } finally {
+      setSettingsLoading(false);
+    }
   };
-  const startEdit  = (row) => { setEditingId(row.id); setEditName(row.name); setEditEmail(row.email); };
-  const saveEdit   = (id)  => {
-    setRecords(p => ({ ...p, [mk]: rec.map(r => r.id === id ? { ...r, name: editName, email: editEmail } : r) }));
-    setEditingId(null);
-  };
-  const deleteRow  = (id)  => setRecords(p => ({ ...p, [mk]: rec.filter(r => r.id !== id) }));
 
-  const resetDashState = () => { setEditingId(null); setShowAddRow(false); };
+  const loadParentOptions = async () => {
+    try {
+      const [campusesResp, collegesResp] = await Promise.all([
+        getDropdowns({ resources: 'campuses', limit: 100 }),
+        getDropdowns({ resources: 'colleges', limit: 100 }),
+      ]);
+      const campuses = Array.isArray(campusesResp?.campuses) ? campusesResp.campuses : [];
+      const colleges = Array.isArray(collegesResp?.colleges) ? collegesResp.colleges : [];
+      setCampusOptions(campuses.map((item) => ({ value: String(item.id), label: item.name })));
+      setCollegeOptions(colleges.map((item) => ({ value: String(item.id), label: item.name })));
+    } catch {
+      setCampusOptions([]);
+      setCollegeOptions([]);
+    }
+  };
+
+  useEffect(() => {
+    if (view !== 'settings') return;
+    loadSettings(activeMenu);
+  }, [activeMenu, view]);
+
+  useEffect(() => {
+    if (view !== 'settings') return;
+    loadParentOptions();
+  }, [view]);
+
+  const addRecord = async () => {
+    if (!newName.trim()) return;
+    const { extraLabel } = getSettingsMeta(activeMenu);
+    if (extraLabel && !newExtra.trim()) {
+      setSettingsError(`${extraLabel} is required.`);
+      return;
+    }
+    setSettingsError('');
+    try {
+      await createSetting(activeMenu, { name: newName.trim(), extra: newExtra.trim() });
+      setNewName('');
+      setNewExtra('');
+      setShowAddRow(false);
+      await loadSettings(activeMenu);
+    } catch (err) {
+      setSettingsError(err.message || 'Failed to create record.');
+    }
+  };
+
+  const startEdit = (row) => {
+    setEditingId(row.id);
+    setEditName(row.name);
+    setEditExtra(row.extra ? String(row.extra) : '');
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditName('');
+    setEditExtra('');
+  };
+
+  const saveEdit = async (id) => {
+    const { extraLabel } = getSettingsMeta(activeMenu);
+    if (!editName.trim()) return;
+    if (extraLabel && !editExtra.trim()) {
+      setSettingsError(`${extraLabel} is required.`);
+      return;
+    }
+    setSettingsError('');
+    try {
+      await updateSetting(activeMenu, id, { name: editName.trim(), extra: editExtra.trim() });
+      cancelEdit();
+      await loadSettings(activeMenu);
+    } catch (err) {
+      setSettingsError(err.message || 'Failed to update record.');
+    }
+  };
+
+  const removeRow = async (id) => {
+    setSettingsError('');
+    try {
+      await deleteSetting(activeMenu, id);
+      await loadSettings(activeMenu);
+    } catch (err) {
+      setSettingsError(err.message || 'Failed to delete record.');
+    }
+  };
+
+  const resetDashState = () => {
+    setEditingId(null);
+    setShowAddRow(false);
+    setNewName('');
+    setNewExtra('');
+    setEditName('');
+    setEditExtra('');
+    setSettingsError('');
+  };
 
   const goTo = (v) => {
     resetDashState();
@@ -393,6 +487,7 @@ export default function App() {
         <div style={S.cardTitleRow}>
           <h2 style={S.cardHeading}>{activeMenu.toUpperCase()}</h2>
         </div>
+        {settingsError && <div style={{ ...S.errorBox, marginBottom: '12px' }}>{settingsError}</div>}
         <div style={S.block}>
           <div style={{ ...S.blockHeader, marginBottom: '14px' }}>
             <span style={S.blockLabel}>Records</span>
@@ -402,8 +497,23 @@ export default function App() {
           </div>
           {showAddRow && (
             <div style={S.addRowForm}>
-              <input style={{ ...S.inp, flex: 1 }} placeholder="Full name" value={newName} onChange={e => setNewName(e.target.value)} />
-              <input style={{ ...S.inp, flex: 2 }} type="email" placeholder="Email address" value={newRowEmail} onChange={e => setNewRowEmail(e.target.value)} />
+              <input style={{ ...S.inp, flex: 1 }} placeholder="Name" value={newName} onChange={e => setNewName(e.target.value)} />
+              {activeMenu === 'College' && (
+                <select style={{ ...S.inp, ...S.sel, flex: 1 }} value={newExtra} onChange={e => setNewExtra(e.target.value)}>
+                  <option value="">Select campus</option>
+                  {campusOptions.map((campus) => (
+                    <option key={campus.value} value={String(campus.value)}>{campus.label}</option>
+                  ))}
+                </select>
+              )}
+              {activeMenu === 'Department' && (
+                <select style={{ ...S.inp, ...S.sel, flex: 1 }} value={newExtra} onChange={e => setNewExtra(e.target.value)}>
+                  <option value="">Select college</option>
+                  {collegeOptions.map((college) => (
+                    <option key={college.value} value={String(college.value)}>{college.label}</option>
+                  ))}
+                </select>
+              )}
               <button style={S.saveBtn} onClick={addRecord}>✔ Save</button>
             </div>
           )}
@@ -413,14 +523,16 @@ export default function App() {
                 <tr style={S.thead}>
                   <th style={{ ...S.th, width: '60px' }}>ID</th>
                   <th style={S.th}>Name</th>
-                  <th style={S.th}>Email</th>
+                  <th style={S.th}>{getSettingsMeta(activeMenu).extraLabel || 'Details'}</th>
                   <th style={{ ...S.th, width: '190px', textAlign: 'center' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {rec.length === 0 ? (
+                {settingsLoading ? (
+                  <tr><td colSpan={4} style={S.emptyCell}>Loading records...</td></tr>
+                ) : records.length === 0 ? (
                   <tr><td colSpan={4} style={S.emptyCell}>No records yet. Click "+ Add Record" to get started.</td></tr>
-                ) : rec.map((row, i) => (
+                ) : records.map((row, i) => (
                   <tr key={row.id} style={{ backgroundColor: i % 2 === 0 ? '#fafaf8' : '#fff' }}>
                     <td style={S.td}>{i + 1}</td>
                     <td style={S.td}>
@@ -429,20 +541,36 @@ export default function App() {
                         : row.name}
                     </td>
                     <td style={S.td}>
-                      {editingId === row.id
-                        ? <input style={S.inlineInp} value={editEmail} onChange={e => setEditEmail(e.target.value)} />
-                        : row.email}
+                      {editingId === row.id ? (
+                        activeMenu === 'College' ? (
+                          <select style={{ ...S.inlineInp, ...S.sel }} value={editExtra} onChange={e => setEditExtra(e.target.value)}>
+                            <option value="">Select campus</option>
+                            {campusOptions.map((campus) => (
+                              <option key={campus.value} value={String(campus.value)}>{campus.label}</option>
+                            ))}
+                          </select>
+                        ) : activeMenu === 'Department' ? (
+                          <select style={{ ...S.inlineInp, ...S.sel }} value={editExtra} onChange={e => setEditExtra(e.target.value)}>
+                            <option value="">Select college</option>
+                            {collegeOptions.map((college) => (
+                              <option key={college.value} value={String(college.value)}>{college.label}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          row.extra || '—'
+                        )
+                      ) : (row.extra || '—')}
                     </td>
                     <td style={{ ...S.td, textAlign: 'center' }}>
                       {editingId === row.id ? (
                         <>
                           <button className="actionBtn" style={S.saveBtn}   onClick={() => saveEdit(row.id)}>✔ Save</button>
-                          <button className="actionBtn" style={S.cancelBtn} onClick={() => setEditingId(null)}>✕ Cancel</button>
+                          <button className="actionBtn" style={S.cancelBtn} onClick={cancelEdit}>✕ Cancel</button>
                         </>
                       ) : (
                         <>
                           <button className="actionBtn" style={S.renameBtn} onClick={() => startEdit(row)}>Rename</button>
-                          <button className="actionBtn" style={S.deleteBtn} onClick={() => deleteRow(row.id)}>Delete</button>
+                          <button className="actionBtn" style={S.deleteBtn} onClick={() => removeRow(row.id)}>Delete</button>
                         </>
                       )}
                     </td>

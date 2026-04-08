@@ -105,3 +105,37 @@ def get_author(db, author_id: int):
     if not row:
         raise HTTPException(status_code=404, detail="Author not found")
     return row
+
+
+def update_author(db, author_id: int, payload):
+    current = get_author(db, author_id)
+    data = payload.model_dump(exclude_unset=True)
+    try:
+        row = fetch_one(
+            db,
+            """
+            UPDATE authors
+            SET author_name = %s
+            WHERE author_id = %s
+            RETURNING author_id, author_name
+            """,
+            (data.get("author_name", current["author_name"]).strip(), author_id),
+        )
+        db.commit()
+        return row
+    except Error as exc:
+        raise_db_http_error(db, exc, conflict_detail="Author already exists")
+
+
+def delete_author(db, author_id: int):
+    try:
+        row = fetch_one(
+            db,
+            "DELETE FROM authors WHERE author_id = %s RETURNING author_id",
+            (author_id,),
+        )
+        if not row:
+            raise HTTPException(status_code=404, detail="Author not found")
+        db.commit()
+    except Error as exc:
+        raise_db_http_error(db, exc)

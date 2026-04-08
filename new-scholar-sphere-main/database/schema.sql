@@ -40,6 +40,16 @@ CREATE TABLE IF NOT EXISTS school_semesters (
     semester_label VARCHAR(50) UNIQUE NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS roles (
+    role_id SERIAL PRIMARY KEY,
+    role_name VARCHAR(100) UNIQUE NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO roles (role_name)
+VALUES ('student'), ('faculty'), ('admin'), ('reviewer'), ('guest')
+ON CONFLICT (role_name) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS research_types (
     research_type_id SERIAL PRIMARY KEY,
     research_type_name VARCHAR(100),

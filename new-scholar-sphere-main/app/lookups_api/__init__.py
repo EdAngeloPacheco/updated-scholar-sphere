@@ -14,6 +14,9 @@ from app.lookups_api.schemas import (
     SemesterCreate,
     SemesterResponse,
     SemesterUpdate,
+    RoleCreate,
+    RoleResponse,
+    RoleUpdate,
 )
 
 __all__ = [
@@ -32,4 +35,7 @@ __all__ = [
     "SemesterCreate",
     "SemesterUpdate",
     "SemesterResponse",
+    "RoleCreate",
+    "RoleUpdate",
+    "RoleResponse",
 ]

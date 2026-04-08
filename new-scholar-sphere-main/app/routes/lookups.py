@@ -22,6 +22,9 @@ from app.lookups_api.schemas import (
     ResearchTypeCreate,
     ResearchTypeResponse,
     ResearchTypeUpdate,
+    RoleCreate,
+    RoleResponse,
+    RoleUpdate,
     SemesterCreate,
     SemesterResponse,
     SemesterUpdate,
@@ -58,6 +61,7 @@ def get_dropdowns(
         "school_semesters",
         "research_output_types",
         "research_types",
+        "roles",
     }
     selected = [item.strip().lower() for item in resources.split(",") if item.strip()]
 
@@ -120,6 +124,12 @@ def get_dropdowns(
         data["research_types"] = [
             {"id": item["research_type_id"], "name": item["research_type_name"]}
             for item in research_types
+        ]
+    if "roles" in selected:
+        roles = service.list_roles(db, skip, limit)
+        data["roles"] = [
+            {"id": role["role_id"], "name": role["role_name"]}
+            for role in roles
         ]
 
     return data
@@ -485,4 +495,52 @@ def delete_research_type(
     db: DbSession,
 ):
     service.delete_research_type(db, research_type_id)
+    return None
+
+
+# ============================================================
+# Roles
+# ============================================================
+
+
+@router.post("/roles", response_model=RoleResponse, status_code=status.HTTP_201_CREATED)
+def create_role(
+    payload: RoleCreate,
+    db: DbSession,
+):
+    return service.create_role(db, payload)
+
+
+@router.get("/roles", response_model=list[RoleResponse])
+def list_roles(
+    db: DbSession,
+    skip: SkipParam = 0,
+    limit: LimitParam = 50,
+):
+    return service.list_roles(db, skip, limit)
+
+
+@router.get("/roles/{role_id}", response_model=RoleResponse)
+def get_role(
+    role_id: int,
+    db: DbSession,
+):
+    return service.get_role(db, role_id)
+
+
+@router.put("/roles/{role_id}", response_model=RoleResponse)
+def update_role(
+    role_id: int,
+    payload: RoleUpdate,
+    db: DbSession,
+):
+    return service.update_role(db, role_id, payload)
+
+
+@router.delete("/roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_role(
+    role_id: int,
+    db: DbSession,
+):
+    service.delete_role(db, role_id)
     return None

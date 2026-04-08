@@ -9,5 +9,9 @@ class AuthorCreate(AuthorBase):
     pass
 
 
+class AuthorUpdate(BaseModel):
+    author_name: str | None = Field(default=None, min_length=1, max_length=255)
+
+
 class AuthorResponse(AuthorBase):
     author_id: int

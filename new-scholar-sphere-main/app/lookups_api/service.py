@@ -603,3 +603,80 @@ def delete_research_type(db, research_type_id: int):
         db.commit()
     except Error as exc:
         raise_db_http_error(db, exc)
+
+
+# Roles
+
+def create_role(db, payload):
+    try:
+        row = fetch_one(
+            db,
+            """
+            INSERT INTO roles (role_name)
+            VALUES (%s)
+            RETURNING role_id, role_name, created_at
+            """,
+            (payload.role_name,),
+        )
+        db.commit()
+        return row
+    except Error as exc:
+        raise_db_http_error(db, exc, conflict_detail="Role already exists")
+
+
+def list_roles(db, skip: int, limit: int):
+    return fetch_all(
+        db,
+        """
+        SELECT role_id, role_name, created_at
+        FROM roles
+        ORDER BY role_name ASC
+        OFFSET %s LIMIT %s
+        """,
+        (skip, limit),
+    )
+
+
+def get_role(db, role_id: int):
+    row = fetch_one(
+        db,
+        "SELECT role_id, role_name, created_at FROM roles WHERE role_id = %s",
+        (role_id,),
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Role not found")
+    return row
+
+
+def update_role(db, role_id: int, payload):
+    current = get_role(db, role_id)
+    data = payload.model_dump(exclude_unset=True)
+    try:
+        row = fetch_one(
+            db,
+            """
+            UPDATE roles
+            SET role_name = %s
+            WHERE role_id = %s
+            RETURNING role_id, role_name, created_at
+            """,
+            (data.get("role_name", current["role_name"]), role_id),
+        )
+        db.commit()
+        return row
+    except Error as exc:
+        raise_db_http_error(db, exc, conflict_detail="Role already exists")
+
+
+def delete_role(db, role_id: int):
+    try:
+        row = fetch_one(
+            db,
+            "DELETE FROM roles WHERE role_id = %s RETURNING role_id",
+            (role_id,),
+        )
+        if not row:
+            raise HTTPException(status_code=404, detail="Role not found")
+        db.commit()
+    except Error as exc:
+        raise_db_http_error(db, exc)

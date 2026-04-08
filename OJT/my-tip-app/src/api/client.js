@@ -23,6 +23,14 @@ const parseResponse = async (response) => {
 const extractErrorMessage = (payload) => {
   if (!payload) return 'Request failed';
   if (typeof payload === 'string') return payload;
+  if (Array.isArray(payload.detail)) {
+    return payload.detail
+      .map((item) => item?.msg || JSON.stringify(item))
+      .join('; ');
+  }
+  if (payload.detail && typeof payload.detail === 'object') {
+    return payload.detail.msg || JSON.stringify(payload.detail);
+  }
   return payload.detail || payload.message || 'Request failed';
 };
 

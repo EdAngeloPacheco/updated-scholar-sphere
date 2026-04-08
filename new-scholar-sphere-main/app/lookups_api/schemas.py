@@ -122,3 +122,20 @@ class ResearchTypeUpdate(BaseModel):
 
 class ResearchTypeResponse(ResearchTypeBase):
     research_type_id: int
+
+
+class RoleBase(BaseModel):
+    role_name: str = Field(min_length=1, max_length=100)
+
+
+class RoleCreate(RoleBase):
+    pass
+
+
+class RoleUpdate(BaseModel):
+    role_name: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class RoleResponse(RoleBase):
+    role_id: int
+    created_at: datetime | None = None
